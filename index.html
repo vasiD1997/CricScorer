@@ -41,7 +41,8 @@ let busy=false,again=false,sb=null,dbMsg='';
 async function save(){S._v=(S._v||0)+1;try{localStorage.setItem('cricketS2',JSON.stringify(S))}catch(e){}
  if(sb){if(busy){again=true;render();return}busy=true;try{const r=await sb.from('app_state').upsert({id:'main',data:S,updated_at:new Date().toISOString()});mode=r.error?'local':'cloud';if(r.error)dbMsg='Save failed: '+r.error.message}catch(e){mode='local';dbMsg='Save failed: '+e.message}busy=false;if(again){again=false;save();return}}render()}
 async function initDb(){try{if(!SB_URL.startsWith('http')||!SB_KEY){dbMsg='config.js is missing the Supabase URL or key';render();return}if(!window.supabase){dbMsg='Supabase library did not load';render();return}
- sb=window.supabase.createClient(SB_URL,SB_KEY);
+ let U=SB_URL.trim();try{U=new URL(U).origin}catch(e){}
+ sb=window.supabase.createClient(U,SB_KEY.trim());
  const r=await sb.from('app_state').select('data').eq('id','main').maybeSingle();if(r.error){dbMsg='Database error: '+r.error.message;sb=null;render();return}
  if(r.data&&r.data.data){S=r.data.data;norm()}else await sb.from('app_state').upsert({id:'main',data:S});
  mode='cloud';
