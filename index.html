@@ -26,7 +26,7 @@ button{cursor:pointer}button.on,button.p{background:var(--ac);color:#fff;border-
 window.addEventListener('error',function(e){if(/config\.js/.test(e.filename||''))return;var a=document.getElementById('app');if(a)a.innerHTML='<div style="padding:16px;color:#ff8a80;font:14px system-ui"><b>The app hit an error:</b><br>'+String(e.message).replace(/</g,'&lt;')+'<br><small>'+String(e.filename||'').split('/').pop()+' line '+(e.lineno||'?')+'</small></div>'});
 </script>
 <script src="config.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.109.0/dist/umd/supabase.js"></script>
 <script>
 const SB_URL=window.SB_URL||'',SB_KEY=window.SB_KEY||'';
 const $=s=>document.querySelector(s),esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
@@ -37,16 +37,16 @@ const uid=()=>Math.random().toString(36).slice(2,8),gen=()=>Array.from({length:6
 const hs=s=>{let h=5381;s='cric#'+s;for(const c of s)h=((h<<5)+h+c.charCodeAt(0))>>>0;return h.toString(36)};
 function norm(){S.users=S.users||{};S.tours=S.tours||[];S.free=S.free||{id:'free',name:'Friendly matches',overs:6,free:true,teams:[],matches:[]}}
 function loadLocal(){try{const j=localStorage.getItem('cricketS2');if(j)S=JSON.parse(j)}catch(e){}norm()}
-let busy=false,again=false,sb=null;
+let busy=false,again=false,sb=null,dbMsg='';
 async function save(){S._v=(S._v||0)+1;try{localStorage.setItem('cricketS2',JSON.stringify(S))}catch(e){}
- if(sb){if(busy){again=true;render();return}busy=true;try{const r=await sb.from('app_state').upsert({id:'main',data:S,updated_at:new Date().toISOString()});mode=r.error?'local':'cloud'}catch(e){mode='local'}busy=false;if(again){again=false;save();return}}render()}
-async function initDb(){try{if(!SB_URL.startsWith('http')||!window.supabase)return;
+ if(sb){if(busy){again=true;render();return}busy=true;try{const r=await sb.from('app_state').upsert({id:'main',data:S,updated_at:new Date().toISOString()});mode=r.error?'local':'cloud';if(r.error)dbMsg='Save failed: '+r.error.message}catch(e){mode='local';dbMsg='Save failed: '+e.message}busy=false;if(again){again=false;save();return}}render()}
+async function initDb(){try{if(!SB_URL.startsWith('http')||!SB_KEY){dbMsg='config.js is missing the Supabase URL or key';render();return}if(!window.supabase){dbMsg='Supabase library did not load';render();return}
  sb=window.supabase.createClient(SB_URL,SB_KEY);
- const r=await sb.from('app_state').select('data').eq('id','main').maybeSingle();if(r.error){sb=null;return}
+ const r=await sb.from('app_state').select('data').eq('id','main').maybeSingle();if(r.error){dbMsg='Database error: '+r.error.message;sb=null;render();return}
  if(r.data&&r.data.data){S=r.data.data;norm()}else await sb.from('app_state').upsert({id:'main',data:S});
  mode='cloud';
  sb.channel('cricket').on('postgres_changes',{event:'*',schema:'public',table:'app_state'},p=>{const d=p.new&&p.new.data;if(d&&(d._v||0)>(S._v||0)){S=d;norm();render()}}).subscribe();
- render()}catch(e){sb=null}}
+ render()}catch(e){sb=null;dbMsg='Connection error: '+e.message;render()}}
 window.addEventListener('load',async()=>{loadLocal();render();await initDb()});
 window.addEventListener('storage',e=>{if(e.key==='cricketS2'&&mode==='local'){loadLocal();render()}});
 
@@ -98,7 +98,7 @@ function doLogin(){const n=$('#ln').value.trim(),p=$('#lp').value;if(!n||!p){$('
 function render(){const tr=TR();$('#who').textContent=user?'👤 '+user:'';$('#lg').textContent=user?'Logout':'Login';
  $('#lg').onclick=user?()=>{user=null;try{localStorage.removeItem('cu')}catch(e){}if(tab==='score')tab='dash';render()}:login;
  const tabs=[['dash','Dashboard'],['fix','Fixtures'],['teams','Teams'],['tour','Tournaments'],...(user?[['score','Score']]:[])];
- $('#nav').innerHTML=tabs.map(([k,v])=>`<button class="${tab===k?'on':''}" onclick="go('${k}')">${v}</button>`).join('')+`<span class="mu" style="align-self:center">${mode==='cloud'?'● Online sync':'○ Saved on this device'}</span>`;
+ $('#nav').innerHTML=tabs.map(([k,v])=>`<button class="${tab===k?'on':''}" onclick="go('${k}')">${v}</button>`).join('')+`<span class="mu" style="align-self:center">${mode==='cloud'?'● Online sync':'○ Saved on this device'+(dbMsg?' — '+esc(dbMsg):'')}</span>`;
  $('#app').innerHTML={dash,fix,teams,tour,score}[tab]()}
 const pickT=only=>`<select onchange="ct=this.value;render()">${only?'':`<option value="free" ${TR().free?'selected':''}>Friendly matches</option>`}${S.tours.map(t=>`<option value="${t.id}" ${t===TR()?'selected':''}>${esc(t.name)}</option>`).join('')}</select>`;
 function card(k,v,s){return `<div class="card"><div class="k">${k}</div><div class="big">${v}</div><div class="mu">${s||''}</div></div>`}
