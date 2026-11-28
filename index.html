@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Society Cricket Scorer</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>
+:root{--bg:#f4f6fb;--card:#fff;--tx:#14213d;--mu:#5b6785;--ac:#1c6b3a;--ac2:#e8f3ec;--bd:#dde3ef;--rd:#b3261e;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0f1524;--card:#18203a;--tx:#e8ecf7;--mu:#9aa6c5;--ac:#4cc27a;--ac2:#1d3a2b;--bd:#2a3556;--rd:#ff8a80}}
+:root[data-theme="dark"]{--bg:#0f1524;--card:#18203a;--tx:#e8ecf7;--mu:#9aa6c5;--ac:#4cc27a;--ac2:#1d3a2b;--bd:#2a3556;--rd:#ff8a80}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--tx);font:15px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+header{position:sticky;top:env(safe-area-inset-top,0px);background:var(--card);border-bottom:1px solid var(--bd);padding:10px 14px;display:flex;gap:10px;align-items:center;flex-wrap:wrap;z-index:5}
+h1{font-size:17px;margin:0;flex:1}nav{display:flex;gap:6px;flex-wrap:wrap;padding:10px 14px}
+main{padding:0 14px 40px;max-width:980px;margin:auto}
+button,select,input,textarea{font:inherit;color:var(--tx);background:var(--card);border:1px solid var(--bd);border-radius:8px;padding:8px 12px}
+button{cursor:pointer}button.on,button.p{background:var(--ac);color:#fff;border-color:var(--ac)}button.d{color:var(--rd)}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:12px 14px;margin:10px 0}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px}
+.k{color:var(--mu);font-size:12px;text-transform:uppercase;letter-spacing:.05em}.big{font-size:26px;font-weight:700}
+.sc{font-size:34px;font-weight:800}.pad{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}.pad button{padding:14px 0;font-size:18px;font-weight:700}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.tbl{overflow-x:auto}table{border-collapse:collapse;width:100%}th,td{padding:6px 8px;border-bottom:1px solid var(--bd);text-align:right;white-space:nowrap}th:first-child,td:first-child{text-align:left}
+.ball{display:inline-block;min-width:26px;text-align:center;border-radius:13px;background:var(--ac2);padding:2px 6px;margin:2px;font-weight:600}.ball.w{background:var(--rd);color:#fff}
+.live{color:#fff;background:var(--rd);border-radius:6px;padding:1px 7px;font-size:12px}.mu{color:var(--mu)}.key{font:700 22px monospace;letter-spacing:.15em;background:var(--ac2);padding:4px 10px;border-radius:8px}
+.tag{background:var(--ac2);border-radius:6px;padding:1px 7px;font-size:12px}details summary{cursor:pointer;font-weight:600}
+</style></head><body>
+<script>
+window.addEventListener('error',function(e){var a=document.getElementById('app');if(a)a.innerHTML='<div style="padding:16px;color:#ff8a80;font:14px system-ui"><b>The app hit an error:</b><br>'+String(e.message).replace(/</g,'&lt;')+'<br><small>'+String(e.filename||'').split('/').pop()+' line '+(e.lineno||'?')+'</small></div>'});
+</script>
+<script src="engine.js"></script>
+<header><h1>🏏 Society Cricket Scorer</h1><span id="who"></span><button id="pw">Password</button><button id="lg">Logout</button></header>
+<nav id="nav"></nav><main id="app"></main>
+<script>
+const $=s=>document.querySelector(s),esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const blank=()=>({v:0,me:null,role:null,joined:[],stats:{},pts:{},pub:{tours:[],free:{id:'free',name:'Friendly matches',overs:6,teams:[],matches:[]}}});
+let D=blank(),tab='dash',tok=null,ct=null,lastT=null,ex=null,showW=false,cm=null,online=false,lastErr='',pend=false;
+try{tok=localStorage.getItem('ctok')}catch(e){}
+const dt=t=>t?new Date(t).toLocaleDateString('en-IN',{day:'numeric',month:'short',year:'numeric'}):'';
+const q=p=>esc(p).replace(/'/g,"\\'");
+
+// ---- server calls (all rules are enforced on the server)
+let chain=Promise.resolve();
+function act(p){const f=()=>doAct(p);const r=chain.then(f,f);chain=r.catch(()=>{});return r}
+async function doAct(p){p.token=tok;try{const r=await fetch('/api/act',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(p)});let j={};try{j=await r.json()}catch(e){}
+ if(!r.ok){online=r.status<500;lastErr=j.error||'Server error ('+r.status+')';
+  if(r.status===401&&p.t!=='login'&&tok){tok=null;try{localStorage.removeItem('ctok')}catch(e){}D=blank()}
+  if(p.t==='state'){if(!tok||r.status>=500)render()}else toast(lastErr);return null}
+ online=true;lastErr='';apply(j);return j}catch(e){online=false;lastErr='Cannot reach the server';if(p.t!=='state')toast(lastErr);setSt();return null}}
+const busyIn=()=>{const a=document.activeElement;return a&&/INPUT|TEXTAREA/.test(a.tagName)&&$('#app').contains(a)};
+function apply(j){if(j.same){setSt();if(pend&&!busyIn()){pend=false;render()}return}if(j.pub&&j.v<D.v)return;D=j;if(busyIn()){pend=true;setSt();return}pend=false;render()}
+function setSt(){const e=$('#st');if(e)e.textContent=online?'● Live':'○ '+(lastErr||'Offline')}
+function poll(){if(tok&&!document.hidden)act({t:'state',v:D.v})}
+window.addEventListener('load',()=>{$('#lg').onclick=logout;$('#pw').onclick=pwModal;render();poll();setInterval(poll,3000)});
+
+// ---- helpers
+const TT=c=>Engine.teamOf(c),mst=(m,c)=>Engine.mState(m,TT(c)),overs=l=>Math.floor(l/6)+'.'+l%6;
+const adm=()=>D.role==='admin';
+const TR=()=>{if(ct==='free')return D.pub.free;return D.pub.tours.find(t=>t.id===ct)||D.pub.tours.filter(t=>t.status!=='completed').slice(-1)[0]||D.pub.free};
+const canEdit=t=>!!(t&&t.id!=='free'&&(t.owner===D.me||adm()));
+const canM=(t,m)=>!!(D.me&&t.status!=='completed'&&(adm()||(t.id==='free'?m.owner===D.me:(t.owner===D.me||D.joined.includes(t.id)))));
+const M=()=>TR().matches.find(m=>m.id===cm);
+function tops(A){const f=(p,k)=>A.filter(p).sort(k)[0];return{ts:f(x=>x.r>0,(a,b)=>b.r-a.r),mv:f(x=>x.mvp>0,(a,b)=>b.mvp-a.mvp),mw:f(x=>x.w>0,(a,b)=>b.w-a.w||a.br-b.br),ec:f(x=>x.bb>=6,(a,b)=>a.eco-b.eco)}}
+function modal(h){let d=$('#dlg');if(!d){d=document.createElement('div');d.id='dlg';d.style.cssText='position:fixed;inset:0;background:rgba(0,0,0,.5);display:flex;align-items:center;justify-content:center;z-index:50;padding:16px';document.body.appendChild(d)}d.innerHTML='<div class="card" style="width:100%;max-width:360px;margin:0">'+h+'</div>'}
+function closeM(){const d=$('#dlg');if(d)d.remove()}
+function cfm(msg,fn){window._f=fn;modal(`<p>${esc(msg)}</p><div class="row"><button class="p" onclick="closeM();_f()">Yes</button><button onclick="closeM()">Cancel</button></div>`)}
+function toast(msg){modal(`<p>${esc(msg)}</p><button class="p" onclick="closeM()">OK</button>`)}
+function logout(){tok=null;try{localStorage.removeItem('ctok')}catch(e){}D=blank();tab='dash';render()}
+function pwModal(){modal(`<b>Change your password</b><input id="p0" type="password" placeholder="Current password" style="width:100%;margin:8px 0"><input id="p1" type="password" placeholder="New password (min 6)" style="width:100%;margin-bottom:8px"><div class="row"><button class="p" onclick="doPw()">Save</button><button onclick="closeM()">Cancel</button></div>`)}
+async function doPw(){const r=await act({t:'changePw',old:$('#p0').value,pw:$('#p1').value});if(r){closeM();toast('Password changed')}}
+async function doLogin(){const r=await act({t:'login',name:$('#ln').value,pw:$('#lp').value});if(r&&r.token){tok=r.token;try{localStorage.setItem('ctok',tok)}catch(e){}}}
+function loginView(){return `<div class="card" style="max-width:360px;margin:40px auto"><h2 style="margin-top:0">Private society app</h2><p class="mu">Only people added by the admin can sign in.</p><input id="ln" placeholder="Name" style="width:100%;margin-bottom:8px" autocomplete="username"><input id="lp" type="password" placeholder="Password" style="width:100%;margin-bottom:8px" autocomplete="current-password" onkeydown="if(event.key==='Enter')doLogin()"><button class="p" onclick="doLogin()">Sign in</button><div class="mu" style="margin-top:10px">${esc(lastErr)}</div></div>`}
+
+function render(){const me=D.me;$('#who').textContent=me?'👤 '+me+(adm()?' (admin)':''):'';$('#lg').style.display=$('#pw').style.display=me?'':'none';
+ if(!me){$('#nav').innerHTML='';$('#app').innerHTML=loginView();return}
+ const tabs=[['dash','Dashboard'],['tour','Tournaments'],['fr','Friendly'],['score','Score'],['hist','History'],...(adm()?[['admin','Admin']]:[])];
+ $('#nav').innerHTML=tabs.map(([k,v])=>`<button class="${tab===k?'on':''}" onclick="go('${k}')">${v}</button>`).join('')+`<span id="st" class="mu" style="align-self:center"></span>`;setSt();
+ $('#app').innerHTML={dash,tour,fr,score,hist,admin}[tab]()}
+function go(k){if(ct&&ct!=='free')lastT=ct;tab=k;if(k==='fr')ct='free';if(k==='tour'&&(!ct||ct==='free'))ct=(D.pub.tours.find(t=>t.id===lastT)||D.pub.tours.filter(t=>t.status!=='completed').slice(-1)[0]||{id:null}).id;render()}
+const pickT=only=>`<select onchange="ct=this.value;render()">${only?'':`<option value="free" ${TR().id==='free'?'selected':''}>Friendly matches</option>`}${D.pub.tours.map(t=>`<option value="${t.id}" ${t.id===TR().id?'selected':''}>${esc(t.name)}${t.status==='completed'?' ✔':''}</option>`).join('')}</select>`;
+const card=(k,v,s)=>`<div class="card"><div class="k">${k}</div><div class="big">${v}</div><div class="mu">${s||''}</div></div>`;
+function topCards(A){const t=tops(A),{ts,mv,mw,ec}=t;return `<div class="grid">${card('🏆 Top scorer',ts?esc(ts.n):'–',ts?ts.r+' runs · SR '+ts.sr.toFixed(0):'')}${card('⭐ MVP',mv?esc(mv.n):'–',mv?mv.mvp+' pts (runs + 25/wkt)':'')}${card('🎯 Most wickets',mw?esc(mw.n):'–',mw?mw.w+' wickets':'')}${card('💰 Economical bowler',ec?esc(ec.n):'–',ec?ec.eco.toFixed(2)+' runs/over':'min 1 over')}</div>`}
+function statTable(A){return `<div class="card tbl"><div class="k">Player statistics</div><table><tr><th>Player</th><th>Inn</th><th>Runs</th><th>Balls</th><th>4s</th><th>6s</th><th>SR</th><th>Wkts</th><th>Eco</th><th>MVP</th></tr>${[...A].sort((a,b)=>b.mvp-a.mvp).map(x=>`<tr><td>${esc(x.n)}</td><td>${x.inn}</td><td>${x.r}</td><td>${x.b}</td><td>${x.f}</td><td>${x.s}</td><td>${x.sr.toFixed(0)}</td><td>${x.w}</td><td>${x.eco==null?'–':x.eco.toFixed(1)}</td><td>${x.mvp}</td></tr>`).join('')||'<tr><td colspan=10 class="mu">No data yet</td></tr>'}</table></div>`}
+function ptsTable(id){return `<div class="card tbl"><div class="k">Points table</div><table><tr><th>Team</th><th>W</th><th>L</th><th>Pts</th></tr>${(D.pts[id]||[]).map(x=>`<tr><td>${esc(x.n)}</td><td>${x.w}</td><td>${x.l}</td><td>${x.p}</td></tr>`).join('')}</table></div>`}
+function dash(){const tr=TR(),A=D.stats[tr.id]||[];
+ return `<div class="row" style="margin-top:12px"><h2 style="margin:0;flex:1">${esc(tr.name)}${tr.status==='completed'?' <span class="tag">completed</span>':''}</h2>${pickT()}</div>${tr.matches.filter(m=>m.status==='live').map(m=>liveCard(m,tr)).join('')||'<div class="card mu">No live match right now.</div>'}${topCards(A)}${statTable(A)}`}
+function liveCard(m,c){const ss=mst(m,c),i=m.inns.length-1,s=ss[i],T=TT(c),t=T(m.inns[i].bat),tg=m.inns.length>1?ss[0].runs+1:null;
+ const bt=Object.entries(s.bats).filter(([p,y])=>y.st==='in').map(([p,y])=>`${esc(p)} ${y.r} (${y.b})`).join('');
+ return `<div class="card"><span class="live">LIVE</span> <b>${esc(T(m.a).name)} vs ${esc(T(m.b).name)}</b><div class="sc">${esc(t.name)} ${s.runs}/${s.wk} <span class="mu" style="font-size:16px">(${overs(s.legal)}/${m.overs} ov)</span></div>
+ <div>${bt?'🏏 '+bt:''} ${s.bowler?' · 🎳 '+esc(s.bowler):''}</div>${tg?`<div class="mu">Target ${tg} · needs ${Math.max(tg-s.runs,0)} from ${m.overs*6-s.legal} balls</div>`:''}
+ <div>${s.log.slice(-12).map(b=>`<span class="ball ${b.w?'w':''}">${b.l}</span>`).join('')}</div></div>`}
+function matchRow(c,m){const T=TT(c),ss=m.inns&&m.inns.length?mst(m,c):null;
+ return `<div class="card row"><div style="flex:1"><span class="mu">${m.rd?'Rd '+m.rd:''}</span> <b>${esc(T(m.a).name)} vs ${esc(T(m.b).name)}</b> <span class="mu">· ${m.overs} ov · ${m.status}${c.id==='free'&&m.owner?' · by '+esc(m.owner):''}${m.ts?' · '+dt(m.ts):''}</span>${m.status==='live'?' <span class="live">LIVE</span>':''}${m.status==='done'?`<div>${ss.map((x,i)=>esc(T(m.inns[i].bat).name)+' '+x.runs+'/'+x.wk).join(' · ')}<div class="mu">${esc(m.res||'')}</div></div>`:''}</div>${canM(c,m)&&m.status!=='done'?`<button onclick="cm='${m.id}';ct='${c.id}';tab='score';render()">Score</button>`:''}${c.id==='free'&&(m.owner===D.me||adm())?`<button class="d" onclick="delFix('${m.id}')">✕</button>`:''}</div>`}
+function teamsBlock(c,ed){return (c.teams.map(t=>`<div class="card"><div class="row"><b style="flex:1">${esc(t.name)}</b>${ed?`<button class="d" onclick="delT('${t.id}')">Delete</button>`:''}</div>${ed?`<textarea rows="4" style="width:100%;margin-top:6px" onchange="setP('${t.id}',this.value)" placeholder="One player per line">${esc(t.players.join('\n'))}</textarea>`:`<div class="mu">${t.players.map(esc).join(', ')||'No players yet'}</div>`}</div>`).join('')||'<div class="card mu">No teams yet.</div>')+(ed?'<div class="card row"><input id="nt" placeholder="New team name"><button class="p" onclick="addT()">Add team</button></div>':'')}
+
+// ---- tournaments
+function tour(){const t0=TR(),tr=t0.id==='free'?null:t0,ed=canEdit(tr),done=tr&&tr.status==='completed';
+ let h=`<h2>Tournaments</h2><div class="card"><div class="k">Create a tournament</div><div class="row" style="margin-top:6px"><input id="tn" placeholder="Tournament name"><input id="to" type="number" min="1" max="50" value="6" style="width:70px" title="Overs per match"> ov <button class="p" onclick="addTour()">Create</button></div></div>
+ <div class="card"><div class="k">Score someone else’s tournament</div><div class="row" style="margin-top:6px"><input id="tk" placeholder="Tournament key" style="text-transform:uppercase"><button onclick="joinTour()">Join as scorer</button></div></div>`;
+ if(!tr)return h+'<div class="card mu">No tournaments yet.</div>';
+ h+=`<div class="card row"><b style="flex:1">${esc(tr.name)}${done?' <span class="tag">completed</span>':''}</b>${pickT(1)}</div>
+ <div class="card"><div class="mu">Created by ${esc(tr.owner)} · ${tr.overs} overs per match · started ${dt(tr.created)}${done?' · completed '+dt(tr.doneAt)+(tr.champ?' · 🏆 '+esc(tr.champ):''):''}</div>${ed?`<div class="row" style="margin-top:8px"><button onclick="showKey()">Show tournament key</button>${done?'':`<button onclick="completeT()">Complete tournament</button>`}<button class="d" onclick="delTour()">Delete</button></div>`:D.joined.includes(tr.id)?'<div style="margin-top:6px">✔ You can score this tournament.</div>':''}</div>`;
+ h+='<h3>Teams &amp; players</h3>'+teamsBlock(tr,ed&&!done)+'<h3>Fixtures</h3>';
+ if(ed&&!done)h+=`<div class="card row"><label><input type="checkbox" id="dbl"> Home and away</label><button class="p" onclick="genFix()">Auto-generate fixtures</button></div>`;
+ return h+(tr.matches.map(m=>matchRow(tr,m)).join('')||'<div class="card mu">No fixtures yet.</div>')+ptsTable(tr.id)}
+const sid=()=>TR().id;
+async function addTour(){const r=await act({t:'createTournament',name:$('#tn').value,overs:$('#to').value});if(r)ct=r.id}
+async function joinTour(){const r=await act({t:'joinTournament',key:$('#tk').value});if(r){ct=r.id;toast('You can now score this tournament')}}
+async function showKey(){const r=await act({t:'myKey',sid:sid()});if(r)modal(`<p>Tournament key (share only with scorers):</p><div class="key">${esc(r.key)}</div><p><button class="p" onclick="closeM()">Close</button></p>`)}
+function completeT(){cfm('Mark this tournament as completed? It becomes read-only and moves to History.',()=>act({t:'completeTournament',sid:sid()}))}
+function delTour(){cfm('Delete this tournament and all its data permanently?',()=>act({t:'delTournament',sid:sid()}))}
+function addT(){const n=$('#nt').value.trim();if(n)act({t:'addTeam',sid:sid(),name:n})}
+function setP(id,v){act({t:'setPlayers',sid:sid(),team:id,players:v.split('\n')})}
+function delT(id){cfm('Delete team? Its fixtures are removed too.',()=>act({t:'delTeam',sid:sid(),team:id}))}
+function genFix(){const dbl=$('#dbl').checked,run=()=>act({t:'genFix',sid:sid(),double:dbl});TR().matches.length?cfm('This replaces the existing fixtures and any scores. Continue?',run):run()}
+
+// ---- friendly matches
+function fr(){const c=D.pub.free,o=c.teams.map(t=>`<option value="${t.id}">${esc(t.name)}</option>`).join(''),act1=c.matches.filter(m=>m.status!=='done'),dn=c.matches.filter(m=>m.status==='done').sort((a,b)=>(b.ts||0)-(a.ts||0)).slice(0,5);
+ return `<h2>Friendly matches</h2><div class="mu" style="margin-bottom:6px">Casual matches outside any tournament. Only the person who creates a match (or the admin) can score it.</div>
+ <div class="card row"><select id="fa">${o}</select> vs <select id="fb">${o}</select><input id="fo" type="number" min="1" max="50" value="6" style="width:70px" title="Overs"> ov <button class="p" onclick="addFix()">Create friendly match</button></div>
+ <h3>Upcoming &amp; live</h3>${act1.map(m=>matchRow(c,m)).join('')||'<div class="card mu">No friendly matches scheduled.</div>'}
+ <h3>Recent results</h3>${dn.map(m=>matchRow(c,m)).join('')||'<div class="card mu">No results yet. Older ones are in History.</div>'}
+ <h3>Teams &amp; players</h3>${teamsBlock(c,true)}`}
+function addFix(){act({t:'addFix',a:$('#fa').value,b:$('#fb').value,overs:$('#fo').value})}
+function delFix(id){cfm('Delete this match?',()=>act({t:'delFix',mid:id}))}
+
+// ---- scoring
+function score(){const tr=TR(),live=tr.matches.filter(m=>m.status!=='done'&&canM(tr,m));if(!M()||M().status==='done'||!canM(tr,M()))cm=live[0]?.id||null;const m=M();
+ const pick=`<div class="card row">${pickT()}<select onchange="cm=this.value;render()">${live.map(x=>`<option value="${x.id}" ${x.id===cm?'selected':''}>${x.rd?'Rd '+x.rd+': ':''}${esc(TT(tr)(x.a).name)} vs ${esc(TT(tr)(x.b).name)}</option>`).join('')||'<option>No fixtures</option>'}</select></div>`;
+ if(!m)return `<h2>Score</h2>${pick}<div class="card mu">No matches you can score here. Create a friendly match, or use a tournament you own or have the key for.</div>`;
+ const T=TT(tr);
+ if(m.status==='upcoming')return `<h2>Score</h2>${pick}<div class="card"><b>Toss: who bats first?</b><div class="row" style="margin-top:8px"><button class="p" onclick="startM('${m.a}')">${esc(T(m.a).name)}</button><button class="p" onclick="startM('${m.b}')">${esc(T(m.b).name)}</button></div></div>`;
+ const ss=mst(m,tr),i=m.inns.length-1,s=ss[i],bat=T(m.inns[i].bat),bowT=T(m.inns[i].bat===m.a?m.b:m.a),fin=Engine.innDone(ss,i);
+ let h=`<h2>Score</h2>${pick}${liveCard(m,tr)}`;
+ if(fin){h+=`<div class="card">Innings complete.<div class="row" style="margin-top:8px">${i===0?`<button class="p" onclick="act1('nextInn')">Start 2nd innings</button>`:`<button class="p" onclick="act1('finish')">Finish match</button>`}<button onclick="undo()">Undo last</button></div></div>`;return h+batCard(s)}
+ if(!s.bowler||s.needB)h+=`<div class="card"><b>${s.needB?'Select bowler':'Select opening bowler'}</b><div class="row" style="margin-top:8px">${bowT.players.map(p=>`<button ${p===s.bowler&&s.needB?'disabled':''} onclick="ev({t:'bw',p:'${q(p)}'})">${esc(p)}</button>`).join('')}</div></div>`;
+ else if(!s.cur){const av=bat.players.filter(p=>!s.bats[p]||s.bats[p].st==='ret');
+  h+=`<div class="card"><b>Next batsman</b><div class="row" style="margin-top:8px">${av.map(p=>`<button onclick="ev({t:'in',p:'${q(p)}'})">${s.bats[p]?'↺ Revive ':''}${esc(p)}${s.bats[p]?' ('+s.bats[p].r+')':''}</button>`).join('')||'<span class="mu">No batsmen left</span>'}</div><div class="row" style="margin-top:8px"><button onclick="cfm('End innings?',()=>ev({t:'end'}))">End innings</button><button onclick="undo()">Undo last</button></div></div>`}
+ else{const B=(l,v)=>`<button class="${ex===v?'on':''}" onclick="ex=ex==='${v}'?null:'${v}';render()">${l}</button>`;
+  h+=`<div class="card"><div class="k">Batting: ${esc(s.cur)} · extras: tap type first, then runs</div><div class="row" style="margin:8px 0">${B('Wide','wd')}${B('No ball','nb')}${B('Bye','by')}${B('Leg bye','lb')}</div>
+  <div class="pad">${[0,1,2,3,4,6].map(r=>`<button onclick="ball(${r})">${r}</button>`).join('')}<button class="d" onclick="showW=!showW;render()">Wicket</button><button onclick="undo()">Undo</button></div>
+  ${showW?`<div class="row" style="margin-top:8px">${['Bowled','Caught','LBW','Run out','Stumped','Hit wicket'].map(k=>`<button class="d" onclick="wk('${k}')">${k}</button>`).join('')}</div>`:''}
+  <div class="row" style="margin-top:8px"><button onclick="ev({t:'ret'})">Retire ${esc(s.cur)}</button><button onclick="ev({t:'bwx'})">Change bowler</button><button onclick="cfm('End innings?',()=>ev({t:'end'}))">End innings</button></div></div>`}
+ return h+batCard(s)}
+function batCard(s){return `<div class="card tbl"><div class="k">Batting card (individual runs only)</div><table><tr><th>Batsman</th><th>Status</th><th>R</th><th>B</th><th>4s</th><th>6s</th></tr>${Object.entries(s.bats).map(([p,y])=>`<tr><td>${esc(p)}</td><td>${y.st==='in'?'batting':y.st==='ret'?'retired':'out ('+y.how+')'}</td><td>${y.r}</td><td>${y.b}</td><td>${y.f}</td><td>${y.s}</td></tr>`).join('')}</table></div>
+ <div class="card tbl"><div class="k">Bowling</div><table><tr><th>Bowler</th><th>O</th><th>R</th><th>W</th></tr>${Object.entries(s.bowl).map(([p,y])=>`<tr><td>${esc(p)}</td><td>${overs(y.b)}</td><td>${y.r}</td><td>${y.w}</td></tr>`).join('')}</table></div>`}
+const ev=e=>act({t:'ev',sid:sid(),mid:cm,e});
+const act1=t=>act({t,sid:sid(),mid:cm});
+const startM=a=>act({t:'startMatch',sid:sid(),mid:cm,bat:a});
+function ball(r){const x=ex;ex=null;ev({t:'b',r,x})}
+function wk(k){const x=ex==='wd'?null:ex;ex=null;showW=false;ev({t:'b',r:0,x,w:k})}
+function undo(){cfm('Undo last action?',()=>act1('undo'))}
+
+// ---- history
+function hist(){const done=D.pub.tours.filter(t=>t.status==='completed').sort((a,b)=>(b.doneAt||0)-(a.doneAt||0));
+ const fm=D.pub.free.matches.filter(m=>m.status==='done').sort((a,b)=>(b.ts||0)-(a.ts||0));
+ return `<h2>History</h2><h3>Completed tournaments</h3>${done.map(t=>{const A=D.stats[t.id]||[],tp=tops(A),T=TT(t);
+  return `<details class="card"><summary>${esc(t.name)} <span class="mu">· ${dt(t.created)} – ${dt(t.doneAt)}</span>${t.champ?' · 🏆 '+esc(t.champ):''}</summary>
+  <div class="mu" style="margin:6px 0">Organised by ${esc(t.owner)} · ${t.teams.length} teams · ${t.matches.filter(m=>m.status==='done').length} matches played${tp.ts?' · Top scorer: '+esc(tp.ts.n)+' ('+tp.ts.r+')':''}${tp.mv?' · MVP: '+esc(tp.mv.n):''}${tp.mw?' · Most wickets: '+esc(tp.mw.n)+' ('+tp.mw.w+')':''}</div>
+  ${ptsTable(t.id)}<div class="k">Results</div>${t.matches.filter(m=>m.status==='done').map(m=>{const ss=mst(m,t);return `<div style="padding:4px 0;border-bottom:1px solid var(--bd)">${m.rd?'Rd '+m.rd+' · ':''}<b>${esc(T(m.a).name)} vs ${esc(T(m.b).name)}</b> <span class="mu">${ss.map((x,i)=>esc(T(m.inns[i].bat).name)+' '+x.runs+'/'+x.wk).join(' · ')} — ${esc(m.res||'')}</span></div>`}).join('')||'<div class="mu">No results</div>'}
+  <div class="row" style="margin-top:8px"><button onclick="ct='${t.id}';tab='dash';render()">Open full stats</button>${adm()?`<button onclick="act({t:'reopenTournament',sid:'${t.id}'})">Reopen</button>`:''}</div></details>`}).join('')||'<div class="card mu">No completed tournaments yet. When a tournament ends, its creator or the admin can mark it complete, and it appears here.</div>'}
+ <h3>Friendly match results</h3>${fm.map(m=>matchRow(D.pub.free,m)).join('')||'<div class="card mu">No friendly results yet.</div>'}`}
+
+// ---- admin
+function admin(){const U=D.users||[],K=D.keys||{};
+ return `<h2>Admin</h2><div class="card"><div class="k">Add a user (only added people can sign in)</div><div class="row" style="margin-top:6px"><input id="un" placeholder="Name"><input id="up" placeholder="Temporary password (min 6)"><select id="ur"><option value="member">Member</option><option value="admin">Admin</option></select><button class="p" onclick="addUser()">Add</button></div><div class="mu" style="margin-top:6px">Send them their name and password privately. They can change it with the Password button.</div></div>
+ <div class="card tbl"><div class="k">Allowed users</div><table><tr><th>Name</th><th>Role</th><th>Joined</th><th>Added</th><th></th></tr>${U.map(u=>`<tr><td>${esc(u.n)}</td><td>${u.role}</td><td>${u.j}</td><td>${dt(u.created)}</td><td><button onclick="resetPw('${q(u.n)}')">Reset password</button> <button onclick="act({t:'setRole',name:'${q(u.n)}',role:'${u.role==='admin'?'member':'admin'}'})">Make ${u.role==='admin'?'member':'admin'}</button> ${u.n===D.me?'':`<button class="d" onclick="delUser('${q(u.n)}')">Remove</button>`}</td></tr>`).join('')}</table></div>
+ <div class="card tbl"><div class="k">All tournaments</div><table><tr><th>Name</th><th>Status</th><th>Owner</th><th>Key</th><th></th></tr>${D.pub.tours.map(t=>`<tr><td>${esc(t.name)}</td><td>${t.status}</td><td>${esc(t.owner)}</td><td>${esc(K[t.id]||'')}</td><td><button class="d" onclick="cfm('Delete ${q(t.name)} permanently?',()=>act({t:'delTournament',sid:'${t.id}'}))">Delete</button></td></tr>`).join('')||'<tr><td colspan=5 class="mu">None</td></tr>'}</table></div>
+ <div class="card mu">${U.length} users · ${D.pub.tours.length} tournaments · ${D.pub.free.matches.length} friendly matches</div>`}
+function addUser(){act({t:'addUser',name:$('#un').value,pw:$('#up').value,role:$('#ur').value})}
+function resetPw(n){modal(`<b>New password for ${esc(n)}</b><input id="rp" placeholder="New password (min 6)" style="width:100%;margin:8px 0"><div class="row"><button class="p" onclick="doReset('${n}')">Save</button><button onclick="closeM()">Cancel</button></div>`)}
+async function doReset(n){const r=await act({t:'resetPw',name:n,pw:$('#rp').value});if(r){closeM();toast('Password updated')}}
+function delUser(n){cfm('Remove '+n+'? They will no longer be able to sign in.',()=>act({t:'delUser',name:n}))}
+</script></body></html>

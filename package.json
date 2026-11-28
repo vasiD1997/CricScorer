@@ -1,0 +1,1 @@
+{"name":"cricket-scorer","version":"1.0.0","private":true,"dependencies":{"@supabase/supabase-js":"^2.109.0"}}
